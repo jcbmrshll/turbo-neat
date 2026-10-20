@@ -40,7 +40,7 @@ Start the monitor first with `uv run turbo-neat-monitor`.
 
 import argparse
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import Optional, Sequence, Tuple
 
 import jax
 import jax.numpy as jnp
@@ -128,6 +128,8 @@ class RaceState:
     accel_noise: jax.Array
     # each car's score for its place in the race so far, 1 leading to 0 last
     place: jax.Array
+    # each car's speed cap in m/s, by its row on the grid (see F1TenthRace.reset)
+    cap: jax.Array
 
 
 @jax.tree_util.register_dataclass
@@ -164,6 +166,7 @@ class F1TenthRace:
         distance_weight: float = 0.0,
         lidar_cars: bool = False,
         lidar_rays: int = 1,
+        speed_caps: bool = False,
     ):
         assert reward in ("distance", "placement"), f"no reward {reward!r}"
         self.num_players = num_cars
@@ -179,7 +182,9 @@ class F1TenthRace:
             # the race is timed, so it never ends on laps
             max_num_laps=1_000_000,
         )
-        self.obs_size = num_beams + 6 + 4 * (num_cars - 1)
+        # with speed_caps, a car also sees its speed cap (as a fraction of max_speed)
+        self.speed_caps = speed_caps
+        self.obs_size = num_beams + 6 + speed_caps + 4 * (num_cars - 1)
         self.act_size = 2
         params = env.params
         # seconds per control step, and control steps per recorded frame
@@ -344,7 +349,7 @@ class F1TenthRace:
             laps_ahead = laps_ahead + up - down
             return laps_ahead, (up & racing[None, :]).sum(axis=1).astype(jnp.int32)
 
-        def observe(state: State) -> jax.Array:
+        def observe(state: State, cap: jax.Array) -> jax.Array:
             x, y, steer, speed, yaw, yaw_rate, slip = state.cartesian_states.T
             own = jnp.column_stack(
                 (
@@ -355,6 +360,7 @@ class F1TenthRace:
                     state.frenet_states[:, 1] / MAX_LATERAL_ERROR,
                     state.frenet_states[:, 2],
                 )
+                + ((jnp.minimum(cap, max_speed) / max_speed,) if speed_caps else ())
             )
             scan = lidar(state.cartesian_states[:, [0, 1, 4]])
             # the other cars in each car's frame, nearest first: whether it is within
@@ -382,7 +388,9 @@ class F1TenthRace:
 
         num_rows = -(-num_cars // cars_per_row)
 
-        def reset_fn(key: jax.Array) -> RaceState:
+        uncapped = jnp.full(num_rows, jnp.inf)
+
+        def reset_fn(key: jax.Array, row_caps: jax.Array = uncapped) -> RaceState:
             next_key, key = jax.random.split(key)
             gap_key, noise_key = jax.random.split(jax.random.fold_in(key, 1))
             _, env_state = env.reset(key)
@@ -414,9 +422,10 @@ class F1TenthRace:
                 last_frenet_states=frenet,
             )
             zeros = jnp.zeros(num_cars, jnp.int32)
+            cap = row_caps[places // cars_per_row]
             return RaceState(
                 env_state=env_state,
-                obs=observe(env_state),
+                obs=observe(env_state, cap),
                 key=next_key,
                 rewards=jnp.zeros(num_cars),
                 steps=jnp.zeros((), jnp.int32),
@@ -434,6 +443,7 @@ class F1TenthRace:
                 wall_crashes=jnp.zeros(num_cars, bool),
                 accel_noise=accel_noise * jax.random.normal(noise_key, (num_cars,)),
                 place=jnp.zeros(num_cars),
+                cap=cap,
             )
 
         # the acceleration noise drifts (an Ornstein-Uhlenbeck process), keeping a
@@ -452,7 +462,10 @@ class F1TenthRace:
             noise_key = jax.random.fold_in(key, 1)
             actions = jnp.clip(actions, -1.0, 1.0)
             controls = jnp.column_stack(
-                (actions[:, 0] * params.s_max, (actions[:, 1] + 1) / 2 * max_speed)
+                (
+                    actions[:, 0] * params.s_max,
+                    jnp.minimum((actions[:, 1] + 1) / 2 * max_speed, state.cap),
+                )
             )
             _, env_state, _, _, _ = env.step_env(
                 key, state.env_state, dict(zip(env.agents, controls))
@@ -509,7 +522,7 @@ class F1TenthRace:
             speed = jnp.where(racing, env_state.cartesian_states[:, 3], 0.0)
             state = RaceState(
                 env_state=env_state,
-                obs=observe(env_state),
+                obs=observe(env_state, state.cap),
                 key=next_key,
                 rewards=total,
                 steps=steps,
@@ -525,6 +538,7 @@ class F1TenthRace:
                 wall_crashes=state.wall_crashes | (crashed & ~hit_car),
                 accel_noise=noise,
                 place=place,
+                cap=state.cap,
             )
             return state, rewards, env_state.collisions.all()
 
@@ -553,16 +567,26 @@ class F1TenthRace:
                     jnp.nan,
                 ),
                 top_speed=jnp.where(raced, state.top_speed, jnp.nan),
+                # its top speed in a race it wasn't capped in, which the caps are set
+                # from (see make_speed_caps)
+                free_top_speed=jnp.where(
+                    raced & (state.cap >= max_speed), state.top_speed, jnp.nan
+                ),
             )
 
         # one race, unbatched
         self.reset_one, self.step_one = reset_fn, step_fn
         self.stats = stats
-        self._reset_fn = jax.jit(jax.vmap(reset_fn))
+        self._reset_fn = jax.jit(jax.vmap(reset_fn, in_axes=(0, None)))
         self._step_fn = jax.jit(jax.vmap(step_fn))
+        self.num_rows = num_rows
+        self._uncapped = uncapped
 
-    def reset(self, key: jax.Array) -> RaceState:
-        return self._reset_fn(key)
+    def reset(self, key: jax.Array, context: Optional[dict] = None) -> RaceState:
+        """Races from keys, (races, 2), with context {"speed_cap": (rows,)}: each grid
+        row's speed cap in m/s, the front row first (inf for none), or uncapped."""
+        caps = self._uncapped if context is None else context["speed_cap"]
+        return self._reset_fn(key, caps)
 
     @staticmethod
     def record_frame(state: RaceState) -> RaceFrame:
@@ -684,6 +708,7 @@ def make_config(
     population_size: int = 1000,
     speciation_threshold: float = 2.0,
     target_species: Optional[int] = None,
+    speed_caps: bool = False,
 ) -> NEATConfig:
     mutation_config = MutationConfig(
         add_connection_prob=0.05,
@@ -697,15 +722,10 @@ def make_config(
         mutate_bias_std=0.0,
     )
 
-    input_labels = [f"lidar_{i}" for i in range(input_size - 6 - 4 * (num_cars - 1))]
-    input_labels += [
-        "speed",
-        "steer",
-        "yaw_rate",
-        "slip",
-        "lateral_error",
-        "heading_error",
-    ]
+    own = ["speed", "steer", "yaw_rate", "slip", "lateral_error", "heading_error"]
+    own += ["speed_cap"] if speed_caps else []
+    lidar = input_size - len(own) - 4 * (num_cars - 1)
+    input_labels = [f"lidar_{i}" for i in range(lidar)] + own
     for i in range(num_cars - 1):
         input_labels += [f"car_{i}_{x}" for x in ("visible", "ahead", "left", "speed")]
 
@@ -751,6 +771,26 @@ def make_config(
         genome_config=genome_config,
         selection_config=selection_config,
     )
+
+
+def make_speed_caps(race: F1TenthRace, percentiles: Sequence[float]):
+    """A context_fn for NEAT (see NEAT.__init__) capping the speeds of the cars in
+    each row of the grid, the front row first, at these percentiles of the last
+    generation's top speeds in races they weren't capped in (each genome's mean),
+    and leaving the rows past them uncapped: so that the cars further back are the
+    faster, and have to pass the ones ahead, and the caps rise as the cars get
+    faster. Uncapped until there's a generation to set them from."""
+    uncapped = np.full(race.num_rows, np.inf, np.float32)
+
+    def context_fn(stats, context):
+        caps = uncapped.copy()
+        free = None if stats is None else stats["free_top_speed"]
+        if free is not None and np.isfinite(free).any():
+            rows = min(len(percentiles), race.num_rows)
+            caps[:rows] = np.nanpercentile(free, list(percentiles)[:rows])
+        return {"speed_cap": jnp.asarray(caps)}
+
+    return context_fn
 
 
 def track_edges(race: F1TenthRace) -> np.ndarray:
@@ -955,6 +995,17 @@ def main():
         "beams (walls still read along the beam)",
     )
     parser.add_argument(
+        "--speed-caps",
+        type=float,
+        nargs="*",
+        default=None,
+        metavar="PERCENTILE",
+        help="cap the speed of the cars in each row of the grid, the front row first, "
+        "at these percentiles of the last generation's top speeds in uncapped races "
+        "(20 50 if none are given), leaving the rows past them uncapped; each car "
+        "sees its cap as an input",
+    )
+    parser.add_argument(
         "--crashed-last",
         action="store_true",
         help="with --reward placement, every car that crashed places behind every "
@@ -1021,6 +1072,7 @@ def main():
         grid_spacing_jitter=args.grid_spacing_jitter,
         cars_per_row=args.cars_per_row,
         accel_noise=args.accel_noise,
+        speed_caps=args.speed_caps is not None,
     )
     race_steps = round(args.race_seconds / race.dt)
     # a race is done when every car is out, but it doesn't start over: the wrecks
@@ -1042,6 +1094,7 @@ def main():
             cars_per_row=args.cars_per_row,
             lidar_cars=args.lidar_cars,
             lidar_rays=args.lidar_rays,
+            speed_caps=args.speed_caps is not None,
         )
     if args.test == "bots":
         test_fn = make_top_k_test(
@@ -1079,6 +1132,7 @@ def main():
             args.population,
             args.speciation_threshold,
             args.target_species,
+            args.speed_caps is not None,
         ),
         # the first round's races are recorded for the monitor's lineage view
         fitness_fn=make_mp_fitness_fn(
@@ -1097,6 +1151,9 @@ def main():
         test_fn=test_fn,
         test_every=args.test_every,
         monitor=Monitor(args.monitor, project="f1tenth") if args.monitor else None,
+        context_fn=None
+        if args.speed_caps is None
+        else make_speed_caps(race, args.speed_caps or (20.0, 50.0)),
     )
     neat.run(
         seed=args.seed,

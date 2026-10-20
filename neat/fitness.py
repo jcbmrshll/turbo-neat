@@ -367,9 +367,11 @@ def fitness_mp(
     parallel_rounds: int = 1,
     stats_fn: Optional[Callable] = None,
     balance_seats: bool = False,
+    context: Any = None,
     **kwargs,
 ):
-    """Each round shuffles the population into games of num_players. With
+    """Each round shuffles the population into games of num_players (each game reset
+    with context, if there is one: reset_fn(keys, context=context)). With
     balance_seats, the population is split at random into num_players classes, a
     game takes one genome of each class at random, and class c plays from seat
     (c + round) % num_players, so that over num_players rounds (or any multiple)
@@ -386,6 +388,8 @@ def fitness_mp(
     one round's games leave the accelerator room; the fitness is the same."""
     num_games = -(-genome.batch_size // num_players)
     num_seats = num_games * num_players
+    if context is not None:
+        reset_fn = partial(reset_fn, context=context)
 
     def shuffled(rng_order, rng_fill):
         """Every genome once, in a random order, then genomes to fill the seats

@@ -5,6 +5,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 
 from monitor import Members, Monitor, Networks, Returns
 from neat.activations import ActivationSelector
@@ -104,12 +105,20 @@ def evaluate(
     population: Population,
     fitness_fn: FitnessFn,
     activation_selector: ActivationSelector,
-) -> Tuple[Population, Optional[Recording], jax.Array, Dict[str, jax.Array]]:
-    """Evaluate the fitness of every genome; also returns the episodes they played,
-    if the fitness function recorded them, each one's reward in every episode,
-    (episodes, genomes): just its fitness, as one episode, if the fitness function
-    doesn't give them, and the metrics of the stats of their episodes, if it gives
-    those (see neat.fitness.describe_stats)"""
+    context: Any = None,
+) -> Tuple[
+    Population,
+    Optional[Recording],
+    jax.Array,
+    Dict[str, jax.Array],
+    Dict[str, jax.Array],
+]:
+    """Evaluate the fitness of every genome (passing the fitness function context,
+    if there is one); also returns the episodes they played, if the fitness function
+    recorded them, each one's reward in every episode, (episodes, genomes): just its
+    fitness, as one episode, if the fitness function doesn't give them, and the
+    metrics of the stats of their episodes, if it gives those (see
+    neat.fitness.describe_stats), and the stats themselves, a value per genome"""
     population = replace(
         population, batched_genome=prepare_for_inference(population.batched_genome)
     )
@@ -117,19 +126,40 @@ def evaluate(
     # Evaluate fitness of population
     fitness_rng, rng = jax.random.split(rng)
     fitnesses, aux = fitness_fn(
-        rng=fitness_rng, genome=genome, activation_selector=activation_selector
+        rng=fitness_rng,
+        genome=genome,
+        activation_selector=activation_selector,
+        **({} if context is None else {"context": context}),
     )
     # store raw fitnesses in genome
     genome = replace(genome, fitness=fitnesses)
-    metrics = {}
+    metrics, stats = {}, {}
     if isinstance(aux, Scores):
         recording, returns = aux.recording, aux.returns
         if aux.stats is not None:
-            metrics = describe_stats(aux.stats)
+            metrics, stats = describe_stats(aux.stats), aux.stats
     else:
         recording = aux if isinstance(aux, Recording) else None
         returns = fitnesses[None]
-    return replace(population, batched_genome=genome), recording, returns, metrics
+    population = replace(population, batched_genome=genome)
+    return population, recording, returns, metrics, stats
+
+
+def context_metrics(context: Any) -> Dict[str, Any]:
+    """A context of {name: value} as metrics: a scalar as name, an array's values as
+    name/i; nothing for any other context."""
+    if not isinstance(context, dict):
+        return {}
+    metrics = {}
+    for name, value in context.items():
+        value = np.asarray(value)
+        if value.ndim == 0:
+            metrics[name] = float(value)
+        else:
+            metrics.update(
+                {f"{name}/{i}": float(v) for i, v in enumerate(value.ravel())}
+            )
+    return metrics
 
 
 def evolve_one_generation(
@@ -170,10 +200,9 @@ class NEAT:
     """NEAT algorithm"""
 
     # jitted steps, bound to the config and fitness functions in __init__
-    evaluate_population: Callable[
-        [jax.Array, Population],
-        Tuple[Population, Optional[Recording], jax.Array, Dict[str, jax.Array]],
-    ]
+    # (rng, population, context=...) -> (population, recording, returns, metrics,
+    # stats), see evaluate
+    evaluate_population: Callable[..., Tuple]
     evolve: Callable[[jax.Array, Population], Population]
     test: Optional[Callable[[jax.Array, Population], TestResult]]
     map_species: Callable[[Genome], SpeciesPCA]
@@ -185,11 +214,20 @@ class NEAT:
         test_fn: Optional[PopulationTestFn] = None,
         test_every: int = 10,
         monitor: Optional[Monitor] = None,
+        context_fn: Optional[Callable[[Optional[Dict], Any], Any]] = None,
     ):
         """test_fn, if given, tests the population of every test_every-th generation
         (from the first), e.g. its fittest against a baseline: its metrics are
-        logged, and its episode goes to the monitor (see neat.testing)."""
+        logged, and its episode goes to the monitor (see neat.testing).
+
+        context_fn, if given, sets what fitness_fn is passed as context: called with
+        (None, None) before the first generation, and after each with that
+        generation's stats (a numpy array of a value per genome, by name, as
+        fitness_fn's Scores gave them) and the context it was evaluated with, to
+        give the next generation's. A context of {name: array} is logged with the
+        generation's metrics, a scalar as name and an array's values as name/i."""
         self.config = config
+        self.context_fn = context_fn
         self.activation_selector = config.genome_config.activation_selector
         self.monitor = monitor
         self.evaluate_population = jax.jit(
@@ -264,12 +302,16 @@ class NEAT:
         # this just functions as a logging job queue
         logger = concurrent.futures.ThreadPoolExecutor(max_workers=1)
 
+        # what the fitness function is passed, set by context_fn from each
+        # generation's stats
+        context = None if self.context_fn is None else self.context_fn(None, None)
+
         for g in range(num_generations):
             results = {}
             rng, gen_rng, eval_rng, test_rng = jax.random.split(rng, 4)
             # evaluate population
-            population, recording, returns, stats = self.evaluate_population(
-                eval_rng, population
+            population, recording, returns, stats, per_genome = (
+                self.evaluate_population(eval_rng, population, context=context)
             )
             # adjust mutation noise
             num_unique_species = len(
@@ -293,8 +335,14 @@ class NEAT:
                     "num_species": num_unique_species,
                     # the stats of the episodes the population was scored on
                     **stats,
+                    # and what it was evaluated with
+                    **context_metrics(context),
                 }
             )
+            if self.context_fn is not None:
+                context = self.context_fn(
+                    {k: np.asarray(v) for k, v in per_genome.items()}, context
+                )
             new_species_stats = get_species_stats(
                 population.species_data, prev_stats=prev_stats
             )
