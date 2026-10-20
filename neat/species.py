@@ -32,6 +32,9 @@ class SpeciesData:
     distance_count: jax.Array
     # the speciation threshold in use (see SelectionConfig.target_species)
     threshold: jax.Array
+    # how many generations in a row each species has had the lowest fitness (EMA)
+    # of all, counted once its EMA period is full
+    bottom_streak: jax.Array
 
 
 def next_gen(species_data: SpeciesData, ema_period: int) -> SpeciesData:
@@ -48,6 +51,11 @@ def next_gen(species_data: SpeciesData, ema_period: int) -> SpeciesData:
     new_best = best_fitness > species_data.best_fitness
     # only count stagnation/new best when the ema period is full
     ema_full = species_data.species_age >= ema_period
+    # the species with the lowest fitness, of those whose EMA period is full (a
+    # young species' EMA is still rising from 0)
+    counted = species_data.mask & ema_full
+    lowest = jnp.min(jnp.where(counted, ema_fitness, jnp.inf))
+    at_bottom = counted & (ema_fitness == lowest)
     return replace(
         species_data,
         best_fitness=jnp.where(ema_full, best_fitness, species_data.best_fitness),
@@ -58,6 +66,7 @@ def next_gen(species_data: SpeciesData, ema_period: int) -> SpeciesData:
             species_data.stagnation + 1,
         ),
         species_age=jnp.where(species_data.mask, species_data.species_age + 1, 0),
+        bottom_streak=jnp.where(at_bottom, species_data.bottom_streak + 1, 0),
     )
 
 
@@ -87,6 +96,7 @@ def remove_stagnant_species(
             new_mask, species_data.best_fitness, jnp.finfo(jnp.float32).min
         ),
         ema_fitness=jnp.where(new_mask, species_data.ema_fitness, 0),
+        bottom_streak=jnp.where(new_mask, species_data.bottom_streak, 0),
     )
 
     sorted_idxs = jnp.argsort(species_data.species_size, stable=True, descending=True)
@@ -100,6 +110,7 @@ def remove_stagnant_species(
         mask=species_data.mask[sorted_idxs],
         species_age=species_data.species_age[sorted_idxs],
         ema_fitness=species_data.ema_fitness[sorted_idxs],
+        bottom_streak=species_data.bottom_streak[sorted_idxs],
     )
 
 
@@ -114,6 +125,7 @@ def remove_extinct_species(species_data: SpeciesData) -> SpeciesData:
         best_fitness=jnp.where(
             new_mask, species_data.best_fitness, jnp.finfo(jnp.float32).min
         ),
+        bottom_streak=jnp.where(new_mask, species_data.bottom_streak, 0),
     )
 
     sorted_idxs = jnp.argsort(species_data.species_size, stable=True, descending=True)
@@ -121,6 +133,7 @@ def remove_extinct_species(species_data: SpeciesData) -> SpeciesData:
         species_data,
         species_id=species_data.species_id[sorted_idxs],
         cumulative_fitness=species_data.cumulative_fitness[sorted_idxs],
+        bottom_streak=species_data.bottom_streak[sorted_idxs],
         ema_fitness=species_data.ema_fitness[sorted_idxs],
         best_fitness=species_data.best_fitness[sorted_idxs],
         species_size=species_data.species_size[sorted_idxs],
@@ -196,6 +209,7 @@ def create_new_species(
         species_size=species_data.species_size.at[new_idx].add(1),
         mask=species_data.mask.at[new_idx].set(True),
         species_age=species_data.species_age.at[new_idx].set(0),
+        bottom_streak=species_data.bottom_streak.at[new_idx].set(0),
     ), new_species_id
 
 
@@ -374,6 +388,7 @@ def init_species_data(
         distance_max=jnp.float32(0),
         distance_sum=jnp.float32(0),
         distance_count=jnp.int32(0),
+        bottom_streak=jnp.zeros(maximum_species, dtype=jnp.int32),
         threshold=jnp.float32(threshold),
     )
 
@@ -409,6 +424,23 @@ def make_relative_fitness_stagnation_fn(
         if full_target is None:
             return stagnant
         return stagnant & (species_data.next_idx >= full_target)
+
+    return stagnated
+
+
+def make_remove_bottom_stagnation_fn(generations: int) -> StagnationFn:
+    """Removes the species with the lowest fitness once it has had the lowest for
+    this many generations in a row and hasn't set a new best in as many: one species
+    at a time, only ever the one persistently behind the rest. Suits self-play, where
+    fitness is relative: there, a species can stop setting new bests while it still
+    improves, if the others improve too."""
+
+    def stagnated(species_data: SpeciesData) -> jax.Array:
+        return (
+            species_data.mask
+            & (species_data.bottom_streak >= generations)
+            & (species_data.stagnation >= generations)
+        )
 
     return stagnated
 

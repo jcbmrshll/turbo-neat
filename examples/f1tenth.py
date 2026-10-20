@@ -59,7 +59,7 @@ from neat.fitness import (
     make_test_fn,
 )
 from neat.neat import NEAT
-from neat.species import make_relative_fitness_stagnation_fn
+from neat.species import make_remove_bottom_stagnation_fn
 from neat.testing import make_field_test, make_top_k_test
 
 # The env's own lidar and wall check are too slow for a population: its lidar ray
@@ -754,11 +754,10 @@ def make_config(
         compatibility_coefficients=(1.0, 0.5),
         elitism=0.1,
         # self-play scores are relative, so a species' fitness can stop rising while
-        # it still improves: only remove stagnant species that are also below the
-        # mean, and only once there are as many species as there can be
-        stagnation_fn=make_relative_fitness_stagnation_fn(
-            minimum_stagnation=20, full_target=maximum_species
-        ),
+        # it still improves: only remove the species that has been the least fit of
+        # all for 30 generations in a row, and hasn't improved in as many, one at a
+        # time
+        stagnation_fn=make_remove_bottom_stagnation_fn(30),
         maximum_species=maximum_species,
         # with a target, the threshold adapts to keep that many species
         # (speciation_threshold is where it starts): genomes converge as a run goes
