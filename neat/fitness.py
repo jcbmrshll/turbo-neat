@@ -515,15 +515,19 @@ def fitness_mp_field(
     record_every: int = 1,
     record_fn: Optional[Callable] = None,
     stats_fn: Optional[Callable] = None,
+    context: Any = None,
     **kwargs,
 ) -> Tuple[jax.Array, Any, Dict[str, jax.Array]]:
-    """The batch of genomes all playing each other, num_games times: game g seats
+    """The batch of genomes all playing each other, num_games times (each game reset
+    with context, if there is one, see fitness_mp): game g seats
     them g seats along from game 0, so that each plays from every seat as often
     (see play for max_resets). Returns each genome's mean reward per game, game
     0's environment state every record_every steps (or what record_fn keeps of
     it), genome i in seat i, and each genome's mean of each stat stats_fn finds in
     the games (see play_seated)."""
     num_players = genome.batch_size
+    if context is not None:
+        reset_fn = partial(reset_fn, context=context)
     games, seats = np.arange(num_games)[:, None], np.arange(num_players)[None]
     ids = (seats + games) % num_players
     seated = jax.tree.map(lambda x: x[ids.ravel()], genome)

@@ -79,6 +79,8 @@ const WHEEL_LOCK = 135;
 // it can in a step (the speed lost in a step of full braking is limits[2])
 const BRAKING_FROM = 0.15;
 const BRAKE_ON = [255, 40, 40], BRAKE_OFF = [110, 25, 25], LAMP_OFF = [205, 190, 170];
+// the part of a speed bar past the car's speed cap, out of its reach
+const CAPPED = "rgba(70, 50, 30, 0.45)";
 // the camera closes a fifth of its distance to the car it follows every two frames
 const EASE = 1 - Math.sqrt(0.8);
 // races are recorded at 20 frames a second (examples/f1tenth.py), and played at
@@ -668,6 +670,8 @@ export function f1tenth(arrays) {
   // how hard each car brakes at each step, as a share of the most it can: the speed
   // it loses, over the speed lost in a step of full braking
   const { speed, steer, rewards, limits } = arrays;
+  // with arrays.speed_cap, (cars,), each car's speed cap in m/s
+  const speedCap = arrays.speed_cap;
   const braking = new Float32Array(steps * cars);
   if (speed) {
     const full = limits.length > 2 ? limits.data[2] : 0.45;
@@ -787,6 +791,16 @@ export function f1tenth(arrays) {
         ctx.fillRect(x0, barY, filled, 5);
         ctx.strokeStyle = INK;
         ctx.strokeRect(x0 + 0.25, barY + 0.25, filled, 5);
+      }
+      // a car whose speed is capped below the top: the bar shaded past its cap,
+      // and a mark across it at the cap
+      const cap = speedCap ? speedCap.data[i] : Infinity;
+      if (cap < maxSpeed * 0.999) {
+        const at = x0 + Math.max(cap / maxSpeed, 0) * (x1 - x0);
+        ctx.fillStyle = CAPPED;
+        ctx.fillRect(at, barY, x1 - at, 5);
+        ctx.fillStyle = INK;
+        ctx.fillRect(Math.round(at) - 0.5, barY - 2, 1.5, 9);
       }
       // and under it, how hard it brakes
       if (brake > 0) {

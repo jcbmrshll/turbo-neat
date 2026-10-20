@@ -187,12 +187,15 @@ def test_population(
     population: Population,
     test_fn: PopulationTestFn,
     activation_selector: ActivationSelector,
+    context: Any = None,
 ) -> TestResult:
-    """Test the evaluated population (see neat.testing)"""
+    """Test the evaluated population (see neat.testing), with the context it was
+    evaluated with, if there is one"""
     return test_fn(
         rng=rng,
         genome=population.batched_genome,
         activation_selector=activation_selector,
+        **({} if context is None else {"context": context}),
     )
 
 
@@ -339,10 +342,6 @@ class NEAT:
                     **context_metrics(context),
                 }
             )
-            if self.context_fn is not None:
-                context = self.context_fn(
-                    {k: np.asarray(v) for k, v in per_genome.items()}, context
-                )
             new_species_stats = get_species_stats(
                 population.species_data, prev_stats=prev_stats
             )
@@ -353,8 +352,15 @@ class NEAT:
             # episode for the monitor
             test = None
             if self.test is not None and g % self.test_every == 0:
-                test = self.test(test_rng, population)
+                test = self.test(test_rng, population, context=context)
                 results.update(test.metrics)
+
+            # the next generation's context, from this one's stats (after the test,
+            # which plays with the context this generation was evaluated with)
+            if self.context_fn is not None:
+                context = self.context_fn(
+                    {k: np.asarray(v) for k, v in per_genome.items()}, context
+                )
 
             # evolving re-sorts each graph by innovation, so keep the evaluated
             # population (graphs condensed, in topological order) for its networks

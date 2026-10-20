@@ -185,6 +185,8 @@ class F1TenthRace:
         # with speed_caps, a car also sees its speed cap (as a fraction of max_speed)
         self.speed_caps = speed_caps
         self.obs_size = num_beams + 6 + speed_caps + 4 * (num_cars - 1)
+        # where that is among its observations: after the lidar and its own six
+        self.cap_input = num_beams + 6
         self.act_size = 2
         params = env.params
         # seconds per control step, and control steps per recorded frame
@@ -848,6 +850,9 @@ def make_episode_fn(race: F1TenthRace):
             rewards=np.asarray(rewards),
             obs=obs,
         )
+        if race.speed_caps and not against_bots:
+            # each car's speed cap in m/s, from its observation of it at the start
+            data["speed_cap"] = obs[..., 0, :, race.cap_input] * race.max_speed
         if race.crashed_last and not against_bots:
             # the monitor ranks crashed cars behind every car still racing, as
             # the reward does

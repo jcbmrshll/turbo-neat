@@ -51,11 +51,12 @@ def top_k_test(
     test_fn: TestFn,
     k: int,
     name: str,
+    context: Any = None,
     **kwargs,
 ) -> TestResult:
     """Tests the k fittest genomes on the same episodes, logging the best and the
     mean of their scores as max_<name> and mean_<name>, and shows the best one's
-    episode."""
+    episode. A context is ignored: a genome plays the test's own episodes."""
     tested = fittest(genome, k)
     scores, data = jax.vmap(lambda g: test_fn(rng=rng, genome=g, **kwargs))(tested)
     best = jnp.argmax(scores)
@@ -74,6 +75,7 @@ def field_test(
     name: Optional[str],
     ranks: Optional[Tuple[int, ...]] = None,
     shuffle: bool = False,
+    context: Any = None,
     **kwargs,
 ) -> TestResult:
     """Tests the size fittest genomes against each other, fittest in the first seat,
@@ -90,6 +92,9 @@ def field_test(
         rng, shuffle_rng = jax.random.split(rng)
         order = jax.random.permutation(shuffle_rng, size)
         field = jax.tree.map(lambda x: x[order], field)
+    if context is not None:
+        # the games are reset with the context the population was evaluated with
+        kwargs["context"] = context
     scores, episode, stats = test_fn(rng=rng, genome=field, **kwargs)
     metrics = describe_stats(stats)
     if name is not None:
