@@ -764,6 +764,10 @@ def make_config(
         # (speciation_threshold is where it starts): genomes converge as a run goes
         # on, and a fixed threshold that splits them early stops splitting them later
         target_species=target_species,
+        # each species judged by its representative, as in the original NEAT: by
+        # the mean over its members, a young species' offspring can end up far from
+        # it, start a species of their own and empty the old one
+        species_representatives=True,
         selection_tournament_size=5,
         fitness_ema_period=5,
     )

@@ -68,7 +68,17 @@ def speciate(population: Population, selection_config: SelectionConfig) -> Popul
 
     distances_to_prev = compatibility_fn_over_new(new, prev)
 
-    def assign_member(idx, population):
+    # with species_representatives, each species' representative: its fittest member
+    # in the last generation, and for a species started in this pass, the member that
+    # started it (by its index in new, -1 for none yet)
+    slots = population.species_data.species_id
+    in_slot = prev.species_id[None, :] == slots[:, None]
+    rep_prev = jnp.argmax(jnp.where(in_slot, prev.fitness[None, :], -jnp.inf), axis=1)
+    has_prev = in_slot.any(axis=1)
+    founders = jnp.full(slots.shape, -1, dtype=jnp.int32)
+
+    def assign_member(idx, carry):
+        population, founders = carry
         new = population.batched_genome
 
         species_data = population.species_data
@@ -104,6 +114,13 @@ def speciate(population: Population, selection_config: SelectionConfig) -> Popul
         mean_distances = jnp.where(
             species_counts > 0, species_distances / species_counts, jnp.inf
         )
+        if selection_config.species_representatives:
+            # the distance to each species' representative instead
+            mean_distances = jnp.where(
+                founders >= 0,
+                dist_to_new[jnp.maximum(founders, 0)],
+                jnp.where(has_prev, dist_to_prev[rep_prev], jnp.inf),
+            )
         # the distance to the nearest species, to log how close genomes come to
         # starting a new one
         nearest = jnp.min(jnp.where(species_data.mask, mean_distances, jnp.inf))
@@ -119,6 +136,7 @@ def speciate(population: Population, selection_config: SelectionConfig) -> Popul
             distance_count=species_data.distance_count + measured,
         )
 
+        slots_before = species_data.next_idx
         species_data, assigned_species = assign_species(
             species_data,
             mean_distances,
@@ -130,10 +148,19 @@ def speciate(population: Population, selection_config: SelectionConfig) -> Popul
             species_limit=selection_config.target_species,
         )
 
+        # a member that started a species represents it for the rest of the pass
+        founders = jnp.where(
+            species_data.next_idx > slots_before,
+            founders.at[slots_before].set(idx),
+            founders,
+        )
         new = replace(new, species_id=new.species_id.at[idx].set(assigned_species))
-        return replace(population, batched_genome=new, species_data=species_data)
+        population = replace(population, batched_genome=new, species_data=species_data)
+        return population, founders
 
-    population = jax.lax.fori_loop(0, prev.batch_size, assign_member, population)
+    population, _ = jax.lax.fori_loop(
+        0, prev.batch_size, assign_member, (population, founders)
+    )
 
     species_data = remove_extinct_species(population.species_data)
     species_data = next_gen(species_data, selection_config.fitness_ema_period)

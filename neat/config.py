@@ -98,6 +98,14 @@ class SelectionConfig:
     # that a species that dies out is soon replaced by the members furthest from
     # the rest
     target_species: Optional[int] = None
+    # how far a member is from a species: its mean distance to the species' members
+    # (in the last generation, and those already placed in this one), or, with
+    # species_representatives, its distance to the species' representative (as in
+    # the original NEAT): the species' fittest member in the last generation, or the
+    # member that started it, for a species started in this one. Averaging over a
+    # young, varied species can leave its own offspring far from it, and they then
+    # gather round the first of them to start a new species, emptying the old one
+    species_representatives: bool = False
     speciation_threshold_step: float = 1.05
     min_speciation_threshold: float = 0.05
     # the fraction of each species, rounded down, carried over unchanged as elites:
