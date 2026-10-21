@@ -552,7 +552,7 @@ class F1TenthRace:
             top speed while it was still racing (NaN if it never was): of a race,
             or a batch of races."""
             raced = state.racing_steps > 0
-            return dict(
+            out = dict(
                 distance=state.rewards,
                 lap_time=jnp.where(
                     state.laps > 0,
@@ -575,6 +575,14 @@ class F1TenthRace:
                     raced & (state.cap >= max_speed), state.top_speed, jnp.nan
                 ),
             )
+            if speed_caps:
+                # the position it finished in (1 first) under the row of the grid it
+                # started from, which the caps can balance (see make_auto_speed_caps)
+                row = jnp.arange(num_cars) // cars_per_row
+                position = 1 + (1 - state.place) * (num_cars - 1)
+                for k in range(num_rows):
+                    out[f"position_row{k}"] = jnp.where(row == k, position, jnp.nan)
+            return out
 
         # one race, unbatched
         self.reset_one, self.step_one = reset_fn, step_fn
@@ -798,6 +806,53 @@ def make_speed_caps(race: F1TenthRace, percentiles: Sequence[float]):
     return context_fn
 
 
+def make_auto_speed_caps(
+    race: F1TenthRace,
+    gain: float = 0.1,
+    smoothing: int = 5,
+    floor: float = 0.25,
+    start_distance: float = 150.0,
+):
+    """A context_fn for NEAT (see NEAT.__init__) capping the speeds of the cars in
+    each row of the grid so that, on average, a car does as well from any row: each
+    generation, each row's cap is scaled by exp(-gain x (its place - 0.5)), its place
+    being the mean place (1 first down to 0 last) of the cars that started from it,
+    smoothed over about this many generations (an EMA). Then the caps are scaled so
+    that the highest is the cars' top speed (only how they compare matters), and
+    none is less than floor of it. They wait at the top speed until the cars cover
+    start_distance in a race on average: until then, where a car finishes is mostly
+    where it crashes. (Each row's mean finishing position is a stat, position_row<k>,
+    1 being first.)"""
+    rows, top = race.num_rows, race.max_speed
+
+    def context_fn(stats, context):
+        if context is None:
+            return {
+                "speed_cap": jnp.full(rows, top, jnp.float32),
+                "place_smoothed": jnp.full(rows, 0.5, jnp.float32),
+            }
+        caps = np.asarray(context["speed_cap"], np.float64)
+        smoothed = np.asarray(context["place_smoothed"], np.float64)
+        # each row's mean finishing position, over the genomes, each its mean over
+        # the races it started from that row in (with --balance-grid, they all start
+        # from every row as often), as a place from 1 first down to 0 last
+        position = np.array(
+            [np.nanmean(stats[f"position_row{k}"]) for k in range(rows)]
+        )
+        place = 1 - (position - 1) / (race.num_players - 1)
+        alpha = 2 / (smoothing + 1)
+        smoothed = alpha * place + (1 - alpha) * smoothed
+        if np.nanmean(stats["distance"]) >= start_distance:
+            caps = caps * np.exp(-gain * (smoothed - 0.5))
+            caps = np.clip(caps * top / caps.max(), floor * top, top)
+        return {
+            "speed_cap": jnp.asarray(caps, jnp.float32),
+            "place_smoothed": jnp.asarray(smoothed, jnp.float32),
+        }
+
+    return context_fn
+
+
 def track_edges(race: F1TenthRace) -> np.ndarray:
     """The track's two walls, (2, points, 2): its centerline offset to either side
     by the widths the map records alongside it."""
@@ -1014,6 +1069,13 @@ def main():
         "sees its cap as an input",
     )
     parser.add_argument(
+        "--auto-speed-caps",
+        action="store_true",
+        help="cap the speed of the cars in each row of the grid, adjusting the caps "
+        "every generation so that the cars from every row finish in the same place "
+        "on average (see make_auto_speed_caps); each car sees its cap as an input",
+    )
+    parser.add_argument(
         "--crashed-last",
         action="store_true",
         help="with --reward placement, every car that crashed places behind every "
@@ -1061,6 +1123,9 @@ def main():
         len(args.field_ranks) != args.cars or max(args.field_ranks) > args.population
     ):
         parser.error("--field-ranks needs one rank per car, none above --population")
+    if args.auto_speed_caps and args.speed_caps is not None:
+        parser.error("--auto-speed-caps and --speed-caps are alternatives")
+    capped = args.auto_speed_caps or args.speed_caps is not None
     if not 0 <= args.grid_spacing_jitter < args.grid_spacing:
         parser.error(
             "--grid-spacing-jitter must be at least 0 and below --grid-spacing"
@@ -1080,7 +1145,7 @@ def main():
         grid_spacing_jitter=args.grid_spacing_jitter,
         cars_per_row=args.cars_per_row,
         accel_noise=args.accel_noise,
-        speed_caps=args.speed_caps is not None,
+        speed_caps=capped,
     )
     race_steps = round(args.race_seconds / race.dt)
     # a race is done when every car is out, but it doesn't start over: the wrecks
@@ -1102,7 +1167,7 @@ def main():
             cars_per_row=args.cars_per_row,
             lidar_cars=args.lidar_cars,
             lidar_rays=args.lidar_rays,
-            speed_caps=args.speed_caps is not None,
+            speed_caps=capped,
         )
     if args.test == "bots":
         test_fn = make_top_k_test(
@@ -1140,7 +1205,7 @@ def main():
             args.population,
             args.speciation_threshold,
             args.target_species,
-            args.speed_caps is not None,
+            capped,
         ),
         # the first round's races are recorded for the monitor's lineage view
         fitness_fn=make_mp_fitness_fn(
@@ -1159,7 +1224,9 @@ def main():
         test_fn=test_fn,
         test_every=args.test_every,
         monitor=Monitor(args.monitor, project="f1tenth") if args.monitor else None,
-        context_fn=None
+        context_fn=make_auto_speed_caps(race)
+        if args.auto_speed_caps
+        else None
         if args.speed_caps is None
         else make_speed_caps(race, args.speed_caps or (20.0, 50.0)),
     )
