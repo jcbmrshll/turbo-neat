@@ -808,45 +808,57 @@ def make_speed_caps(race: F1TenthRace, percentiles: Sequence[float]):
 
 def make_auto_speed_caps(
     race: F1TenthRace,
-    gain: float = 0.1,
+    start: Sequence[float] = (20.0, 50.0),
+    gain: float = 5.0,
     smoothing: int = 5,
-    floor: float = 0.25,
-    start_distance: float = 150.0,
+    lowest: float = 5.0,
 ):
     """A context_fn for NEAT (see NEAT.__init__) capping the speeds of the cars in
-    each row of the grid so that, on average, a car does as well from any row: each
-    generation, each row's cap is scaled by exp(-gain x (its place - 0.5)), its place
-    being the mean place (1 first down to 0 last) of the cars that started from it,
-    smoothed over about this many generations (an EMA). Then the caps are scaled so
-    that the highest is the cars' top speed (only how they compare matters), and
-    none is less than floor of it. They wait at the top speed until the cars cover
-    start_distance in a race on average: until then, where a car finishes is mostly
-    where it crashes. (Each row's mean finishing position is a stat, position_row<k>,
-    1 being first.)"""
-    rows, top = race.num_rows, race.max_speed
+    each row of the grid at a percentile of the last generation's top speeds in races
+    they weren't capped in (each genome's mean), as make_speed_caps does, but tuning
+    each row's percentile every generation so that, on average, a car finishes as
+    well from any row: it moves by gain x (0.5 - its place), its place being the mean
+    place (1 first down to 0 last) of the cars that started from it, smoothed over
+    about this many generations (an EMA). The percentiles start at start for the
+    rows from the front (the rest uncapped), then shift together so that the highest
+    is 100, uncapped (only how they compare matters, and it keeps a row uncapped to
+    measure the speeds by), and none goes below lowest. Uncapped until there's a
+    generation to set them from. (Each row's mean finishing position is a stat,
+    position_row<k>, 1 being first.)"""
+    rows = race.num_rows
+    initial = np.full(rows, 100.0)
+    initial[: min(len(start), rows)] = list(start)[:rows]
 
     def context_fn(stats, context):
         if context is None:
-            return {
-                "speed_cap": jnp.full(rows, top, jnp.float32),
-                "place_smoothed": jnp.full(rows, 0.5, jnp.float32),
-            }
-        caps = np.asarray(context["speed_cap"], np.float64)
-        smoothed = np.asarray(context["place_smoothed"], np.float64)
-        # each row's mean finishing position, over the genomes, each its mean over
-        # the races it started from that row in (with --balance-grid, they all start
-        # from every row as often), as a place from 1 first down to 0 last
-        position = np.array(
-            [np.nanmean(stats[f"position_row{k}"]) for k in range(rows)]
-        )
-        place = 1 - (position - 1) / (race.num_players - 1)
-        alpha = 2 / (smoothing + 1)
-        smoothed = alpha * place + (1 - alpha) * smoothed
-        if np.nanmean(stats["distance"]) >= start_distance:
-            caps = caps * np.exp(-gain * (smoothed - 0.5))
-            caps = np.clip(caps * top / caps.max(), floor * top, top)
+            percentile = initial
+            smoothed = np.full(rows, 0.5)
+        else:
+            percentile = np.asarray(context["cap_percentile"], np.float64)
+            smoothed = np.asarray(context["place_smoothed"], np.float64)
+        caps = np.full(rows, np.inf)
+        if stats is not None:
+            # each row's mean finishing position, over the genomes, each its mean
+            # over the races it started from that row in (with --balance-grid, they
+            # all start from every row as often), as a place from 1 first to 0 last
+            position = np.array(
+                [np.nanmean(stats[f"position_row{k}"]) for k in range(rows)]
+            )
+            place = 1 - (position - 1) / (race.num_players - 1)
+            alpha = 2 / (smoothing + 1)
+            smoothed = alpha * place + (1 - alpha) * smoothed
+            percentile = percentile - gain * (smoothed - 0.5)
+            top = percentile.argmax()
+            percentile = np.clip(percentile + 100 - percentile[top], lowest, 100)
+            # exactly, so that it counts as uncapped below
+            percentile[top] = 100
+            free = stats["free_top_speed"]
+            if np.isfinite(free).any():
+                capped = percentile < 100
+                caps[capped] = np.nanpercentile(free, percentile[capped])
         return {
             "speed_cap": jnp.asarray(caps, jnp.float32),
+            "cap_percentile": jnp.asarray(percentile, jnp.float32),
             "place_smoothed": jnp.asarray(smoothed, jnp.float32),
         }
 
@@ -1071,9 +1083,9 @@ def main():
     parser.add_argument(
         "--auto-speed-caps",
         action="store_true",
-        help="cap the speed of the cars in each row of the grid, adjusting the caps "
-        "every generation so that the cars from every row finish in the same place "
-        "on average (see make_auto_speed_caps); each car sees its cap as an input",
+        help="as --speed-caps 20 50, but tuning each row's percentile every "
+        "generation so that the cars from every row finish in the same place on "
+        "average (see make_auto_speed_caps); each car sees its cap as an input",
     )
     parser.add_argument(
         "--crashed-last",
