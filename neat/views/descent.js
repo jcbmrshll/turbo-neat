@@ -261,7 +261,9 @@ export function descentView(data, width, { lim = null } = {}) {
 
   function draw(ctx, frame) {
     const [a, b, t] = at(frame);
-    ctx.clearRect(0, 0, W, H);
+    // on its palette's own card, whatever the page's theme
+    ctx.fillStyle = PANEL;
+    ctx.fillRect(0, 0, W, H);
     if (fields) drawBoundary(ctx, a, b, t);
 
     // edges fade in and out, and their weights move from one to the next
