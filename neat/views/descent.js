@@ -129,7 +129,7 @@ function boundaries(data, lim) {
 
 const RGB = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-// The line of descent in data (the server's lineage_networks) drawn `width` wide;
+// The line of descent in data (run.js descent) drawn `width` wide;
 // with `lim`, beside each network its decision boundary over [-lim, lim]². Besides
 // what episodePlayer needs, at(frame) is the ancestor shown at a frame (nearest,
 // mid-blend): {ancestor (of data.line), hidden, connections}.
@@ -289,7 +289,7 @@ export function descentView(data, width, { lim = null } = {}) {
       ctx.stroke();
     }
 
-    // nodes as the network card draws them (dashboard.css .net .node)
+    // nodes as the network card draws them (style.css .net .node)
     ctx.font = font;
     nodeIds.forEach((n, i) => {
       const alpha = nodeOn[a][i] + (nodeOn[b][i] - nodeOn[a][i]) * t;

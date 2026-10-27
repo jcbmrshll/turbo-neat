@@ -1,9 +1,8 @@
-// Episode renderers, one per environment, drawing on a canvas in the dashboard's
+// Episode renderers, one per environment, drawing on a canvas in the views'
 // palette.
 //
-// A training run logs Episode(env, **arrays) (monitor/client.py); the dashboard
-// fetches the arrays (episodes.js loadArrays) and calls RENDERERS[env](arrays) for a
-// view of them:
+// A training run logs Episode(env, **arrays) (neat/monitor.py); the views read the
+// arrays (run.js) and call RENDERERS[env](arrays) for a view of them:
 //
 //   {
 //     width, height,  // its size, in the units draw() draws in

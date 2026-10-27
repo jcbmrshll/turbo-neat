@@ -1,0 +1,44 @@
+{
+  "contract": 1,
+  "renderers": {
+    "turbo-neat/episode": "episode.js",
+    "turbo-neat/species-map": "species-map.js"
+  },
+  "summary": [
+    "mean_fitness",
+    "max_fitness"
+  ],
+  "tabs": [
+    {
+      "title": "Run",
+      "rows": [
+        [
+          {
+            "type": "media",
+            "keys": [
+              "episode"
+            ]
+          }
+        ],
+        [
+          {
+            "type": "view",
+            "module": "charts.js"
+          }
+        ],
+        [
+          {
+            "type": "config"
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Population",
+      "panel": {
+        "type": "view",
+        "module": "population.js"
+      }
+    }
+  ]
+}

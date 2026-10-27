@@ -1,5 +1,5 @@
 // Networks with many inputs, drawn compact: the network beside an episode
-// (dashboard.js layoutGrouped) and a member's line of descent (descent.js).
+// (ui.js layoutGrouped) and a member's line of descent (descent.js).
 
 // networks with more inputs than this are drawn compact, their inputs in groups:
 // a column of 62 inputs (F1TENTH's) at full spacing is far taller than the race

@@ -162,7 +162,7 @@ cython_debug/
 # outputs of training runs
 logs/
 wandb/
-# turbo-neat monitor runs
+# runs logged to a local seaglass server (seaglass serve --dir runs)
 runs/
 neural_network.png
 .zed/

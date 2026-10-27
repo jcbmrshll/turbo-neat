@@ -127,14 +127,15 @@ state, rewards, done = env.step(state, actions)
 
 
 
-To watch a run in the dashboard, pass `monitor=Monitor(project="cartpole")` to `NEAT` and an `episode_fn` to `run` that packs the environment's states into an `Episode`, drawn by a renderer you add to `RENDERERS` in `monitor/static/renderers.js` (see [Monitoring runs](#monitoring-runs)).
+To watch a run in the dashboard, pass `monitor=Monitor(project="cartpole")` (from `neat.monitor`) to `NEAT` and an `episode_fn` to `run` that packs the environment's states into an `Episode`, drawn by a renderer you add to `RENDERERS` in `neat/views/renderers.js` (see [Monitoring runs](#monitoring-runs)).
 
 ## Monitoring runs
-A comprehensive dashboard is included to monitor runs and visualize sampled episodes and network topologies.
+Runs log to a [seaglass](https://github.com/jcbmrshll/seaglass) server, which stores them and serves a dashboard to watch them in: their metrics, sampled episodes played beside the networks playing them, the species, and the population's leaderboard, family tree and every member's network.
 ```sh
-uv run turbo-neat-monitor            # http://localhost:8008, runs stored in ./runs
+uv run seaglass serve --dir runs     # http://localhost:8008, runs stored in ./runs
 uv run examples/boids.py --monitor   # in another shell
 ```
+`--monitor` logs to `$SEAGLASS_URL` (else `http://localhost:8008`), or to a server given as `--monitor URL`. Each run takes turbo-neat's views (`neat/views`) with it, so any seaglass server draws it.
 
 ## Examples
 

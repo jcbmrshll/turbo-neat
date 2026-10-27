@@ -35,7 +35,7 @@ and by 500 it covered 1.3 laps (the best about 1.75), its laps taking 37 seconds
     uv run examples/f1tenth.py
     uv run examples/f1tenth.py --monitor
 
-Start the monitor first with `uv run turbo-neat-monitor`.
+Start a seaglass server first with `uv run seaglass serve --dir runs`.
 """
 
 import argparse
@@ -51,7 +51,7 @@ from f1tenth_gym_jax.envs.track.utils import find_track_dir
 from f1tenth_gym_jax.envs.utils import State
 
 import neat.activations as act
-from monitor import DEFAULT_URL, Episode, Monitor
+from neat.monitor import DEFAULT_URL, Episode, Monitor
 from neat.config import GenomeConfig, MutationConfig, NEATConfig, SelectionConfig
 from neat.fitness import (
     make_mp_field_fn,
@@ -993,7 +993,7 @@ def main():
         const=DEFAULT_URL,
         default=None,
         metavar="URL",
-        help=f"log to a turbo-neat monitor (default {DEFAULT_URL})",
+        help=f"log to a seaglass server (default {DEFAULT_URL})",
     )
     args = parser.parse_args()
     if args.field_ranks is None and args.cars == len(FIELD_RANKS):

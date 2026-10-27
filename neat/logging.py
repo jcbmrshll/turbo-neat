@@ -2,7 +2,7 @@ from typing import Any, Callable, Dict, Optional
 
 import numpy as np
 
-from monitor import Episodes, Monitor
+from neat.monitor import Episodes, Monitor
 from neat.fitness import Recording
 from neat.species import SpeciesPCA, describe_species_pca
 
@@ -20,7 +20,7 @@ def log_generation(
     episode_players: Optional[Any] = None,
 ) -> None:
     """Log one generation's metrics, with the test episode if there is one (packed by
-    episode_fn into an Episode for the monitor server to render), and the episodes
+    episode_fn into an Episode for the views to draw), and the episodes
     the members played for their fitness, if they were recorded.
 
     episode_fn packs the recorded episodes too, all at once: it gets the frames with
@@ -31,13 +31,13 @@ def log_generation(
     metrics = {**prev_stats, **metrics}
     if episode_data is not None and episode_fn is not None:
         metrics["episode"] = episode = episode_fn(episode_data)
-        # the genomes playing the episode, one per seat, for the monitor to name
+        # the genomes playing the episode, one per seat, for the views to name
         if episode_players is not None:
             episode.data["players"] = np.asarray(episode_players)
     if recording is not None and episode_fn is not None and genome_ids is not None:
-        metrics["episodes"] = Episodes(
+        metrics["member_episodes"] = Episodes(
             episode_fn(recording.frames), players=genome_ids[recording.players]
         )
     if species_pca is not None:
-        metrics["species_pca"] = describe_species_pca(species_pca)
+        metrics["species_map"] = describe_species_pca(species_pca)
     monitor.log(generation_num, metrics)

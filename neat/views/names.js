@@ -1,15 +1,14 @@
-"""Memorable names for the members of a population: an adjective and a number for the
-individual and an animal for its species, e.g. genome 1234 of species 3 is
-"sandy-trout-4".
+// Memorable names for the members of a population: an adjective and a number for the
+// individual and an animal for its species, e.g. genome 1234 of species 3 is
+// "sandy-trout-4".
+//
+// Names are a function of the ids alone, so they're the same wherever they're shown,
+// and in every run: rerunning a seed names everyone the same. The adjective and number
+// together pick out the genome, so no two members of a run share a name; the number
+// counts up by one every ADJECTIVES.length genomes, so it stays short (4 digits for a
+// million genomes).
 
-Names are a function of the ids alone, so they're the same wherever they're shown,
-and in every run: rerunning a seed names everyone the same. The adjective and number
-together pick out the genome, so no two members of a run share a name; the number
-counts up by one every len(ADJECTIVES) genomes, so it stays short (4 digits for a
-million genomes).
-"""
-
-ADJECTIVES = """
+const ADJECTIVES = `
 agile airy amber ample amused arctic ashen astral atomic autumn azure balmy beefy
 big blithe blond blue bold bony bouncy brainy brash brave breezy bright brisk broad
 bronze brown bubbly bumpy burly busy calm cheeky cheery chilly chirpy chubby clean
@@ -29,9 +28,9 @@ short shy silent silky silver sleek sleepy slim sly smoky smooth snappy snowy sn
 spiky spry stony stout sunny sweet swift tall tame tangy tawny teal tidy tiny tough
 true tubby upbeat urban vast velvet vivid wacky warm wary wavy wild windy wiry wise
 witty woolly young zany zesty zippy
-""".split()
+`.trim().split(/\s+/);
 
-ANIMALS = """
+const ANIMALS = `
 aardvark albatross alligator alpaca anteater antelope armadillo baboon badger
 barracuda bat beagle bear beaver bee beetle bison boar bobcat buffalo bulldog
 bumblebee butterfly buzzard camel canary capybara caracal cardinal caribou carp cat
@@ -52,25 +51,25 @@ robin salamander salmon sardine scorpion seahorse seal shark sheep shrew shrimp
 skunk sloth snail sparrow squid squirrel starling stingray stork swallow swan tapir
 tarsier termite tern tiger toad tortoise toucan trout tuna turkey turtle viper
 vulture wallaby walrus warthog wasp weasel whale wolf wombat woodpecker yak zebra
-""".split()
+`.trim().split(/\s+/);
 
-# coprime to the number of names they shuffle, so id -> name is one-to-one
-_ADJECTIVE_STEP = 157
-_ANIMAL_STEP = 73
+// coprime to the number of names they shuffle, so id -> name is one-to-one
+const ADJECTIVE_STEP = 157;
+const ANIMAL_STEP = 73;
 
+// an animal, e.g. "dog"; numbered once a run has more species than animals
+export function speciesAlias(speciesId) {
+  const n = ANIMALS.length;
+  const lap = Math.floor(speciesId / n), k = speciesId % n;
+  const animal = ANIMALS[(k * ANIMAL_STEP) % n];
+  return lap ? `${animal}${lap + 1}` : animal;
+}
 
-def species_alias(species_id: int) -> str:
-    """An animal, e.g. "dog"; numbered once a run has more species than animals."""
-    n = len(ANIMALS)
-    lap, k = divmod(species_id, n)
-    animal = ANIMALS[(k * _ANIMAL_STEP) % n]
-    return f"{animal}{lap + 1}" if lap else animal
-
-
-def alias(genome_id: int, species_id: int) -> str:
-    """The full name, the animal of its species in the middle, e.g. "sandy-trout-4"."""
-    n = len(ADJECTIVES)
-    number, k = divmod(genome_id, n)
-    # spread out, so neighbouring ids get different adjectives
-    adjective = ADJECTIVES[(k * _ADJECTIVE_STEP) % n]
-    return f"{adjective}-{species_alias(species_id)}-{number}"
+// the full name, the animal of its species in the middle, e.g. "sandy-trout-4"
+export function alias(genomeId, speciesId) {
+  const n = ADJECTIVES.length;
+  const number = Math.floor(genomeId / n), k = genomeId % n;
+  // spread out, so neighbouring ids get different adjectives
+  const adjective = ADJECTIVES[(k * ADJECTIVE_STEP) % n];
+  return `${adjective}-${speciesAlias(speciesId)}-${number}`;
+}

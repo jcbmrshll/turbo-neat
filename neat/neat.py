@@ -6,7 +6,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 import jax
 import jax.numpy as jnp
 
-from monitor import Members, Monitor, Networks, Returns
+from neat.monitor import Members, Monitor, Networks, Returns
 from neat.activations import ActivationSelector
 from neat.config import GenomeConfig, NEATConfig
 from neat.fitness import Recording, Scores, describe_stats
@@ -233,7 +233,8 @@ class NEAT:
                 config={
                     "run": {"seed": seed, "num_generations": num_generations},
                     **self.config.to_dict(),
-                }
+                },
+                total=num_generations - 1,
             )
         try:
             return self._run(seed, num_generations, population, episode_fn, log_async)

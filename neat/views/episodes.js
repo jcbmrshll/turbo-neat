@@ -28,22 +28,19 @@ export class NdArray {
   }
 }
 
-const DTYPES = { float32: Float32Array, int32: Int32Array, uint8: Uint8Array };
+// an .npz file's arrays as host.arrays reads them ({name: {dtype, shape, data}}, see
+// SPEC.md §7.4), as {name: NdArray}
+export function ndArrays(arrays) {
+  const out = {};
+  for (const [name, { shape, data }] of Object.entries(arrays)) out[name] = new NdArray(data, shape);
+  return out;
+}
 
-// an episode's arrays, {name: NdArray}, as the server packs them (monitor/server.py
-// pack_arrays): a JSON header's length, the header, then each array's bytes
-export async function loadArrays(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${res.status} ${url}`);
-  const buf = await res.arrayBuffer();
-  const length = new DataView(buf).getUint32(0, true);
-  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, length)));
-  const arrays = {};
-  for (const [name, { dtype, shape, offset }] of Object.entries(header)) {
-    const size = shape.reduce((a, b) => a * b, 1);
-    arrays[name] = new NdArray(new DTYPES[dtype](buf, 4 + length + offset, size), shape);
-  }
-  return arrays;
+// the arrays of the index-th of a stack of episodes, along their first axis
+export function slice(arrays, index) {
+  const out = {};
+  for (const [name, a] of Object.entries(arrays)) out[name] = a.at(index);
+  return out;
 }
 
 // ---------------------------------------------------------------- player
@@ -82,7 +79,7 @@ export function episodePlayer(view, { seat = null, maxHeight = MAX_HEIGHT } = {}
   const fullBtn = document.fullscreenEnabled && h("button", { class: "full", title: "full screen (f)", onclick: () => toggleFull() }, fullIcon());
   const controls = h("div", { class: "scrub player-controls" }, playBtn, scrub, counter, ...speedBtns, fullBtn);
   const el = h("div", { class: "player" }, canvas, !still && controls);
-  // full screen, as big as fits (dashboard.css .player:fullscreen)
+  // full screen, as big as fits (style.css .player:fullscreen)
   el.style.setProperty("--aspect", view.width / view.height);
 
   const player = { el, frame: 0, seat, playing: !still, speed: 1, onFrame: null, onSeat: null, fullEl: null };
@@ -232,7 +229,7 @@ const ACTIVATIONS = {
   exp: Math.exp,
 };
 
-// What every node of a network (monitor/networks.py describe_network) put out at
+// What every node of a network (run.js describeNetwork) put out at
 // each frame of obs (frames, inputs), the way neat.genome.forward runs it: an
 // input's value is its observation, any other node's is its bias plus what flows
 // in along its edges, each the source's output times the edge's weight; a node puts

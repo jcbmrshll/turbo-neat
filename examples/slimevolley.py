@@ -12,7 +12,7 @@ about one run in four took off.
     uv run examples/slimevolley.py --generations 100
     uv run examples/slimevolley.py --monitor
 
-Start the monitor first with `uv run turbo-neat-monitor`.
+Start a seaglass server first with `uv run seaglass serve --dir runs`.
 """
 
 import argparse
@@ -25,7 +25,7 @@ from evojax.task import slimevolley
 from evojax.task.slimevolley import Game, GameState, SlimeVolley
 
 import neat.activations as act
-from monitor import DEFAULT_URL, Episode, Monitor
+from neat.monitor import DEFAULT_URL, Episode, Monitor
 from neat.config import GenomeConfig, MutationConfig, NEATConfig, SelectionConfig
 from neat.fitness import make_mp_fitness_fn, make_test_fn
 from neat.neat import NEAT
@@ -209,7 +209,7 @@ def main():
         const=DEFAULT_URL,
         default=None,
         metavar="URL",
-        help=f"log to a turbo-neat monitor (default {DEFAULT_URL})",
+        help=f"log to a seaglass server (default {DEFAULT_URL})",
     )
     args = parser.parse_args()
 

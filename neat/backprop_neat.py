@@ -5,7 +5,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 import jax
 import jax.numpy as jnp
 
-from monitor import Monitor
+from neat.monitor import Monitor
 from neat.activations import ActivationSelector
 from neat.config import NEATConfig
 from neat.fitness import Recording

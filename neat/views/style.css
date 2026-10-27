@@ -1,51 +1,48 @@
-/* The NEAT dashboard (dashboard.js), scoped to it: everything here is under
-   .neat-dash, but the tooltip (.neat-tip), which goes on the page's body. A page
-   can override any of the palette's colours on .neat-dash and .neat-tip.
+/* turbo-neat's views (neat/views), each in a frame of its own: everything here is
+   under .neat-dash, the element a view draws into, but the tooltip (.neat-tip),
+   which goes on the frame's body.
 
-   It's laid out one of two ways (mountDashboard's fill option): in a page that
-   scrolls, the leaderboard beside the run held in view, or under it where the
-   dashboard is narrow; or filling its root, the run scrolling on its own beside
-   the leaderboard (.nd-fill), where the page around it says where the leaderboard
-   goes when there's no room (the run monitor's monitor-shell.css). */
+   The palette is the page's theme (SPEC.md §7.5: the --sg-* variables), with the
+   shades between its colours mixed from them, so the views follow the page into
+   dark mode. The population view fills its tab, the run scrolling on its own
+   beside the leaderboard (.nd-fill). */
 
-/* ---- the palette: slick's light tokens, Spectral for titles; .neat-palette
-   gives a page around the dashboard the same */
+:root {
+  --bg: var(--sg-bg, #e9d7b6);
+  --panel: var(--sg-panel, #f5e8cf);
+  --well: var(--sg-well, #faf2de);
+  --edge: var(--sg-edge, #cdb188);
+  --fg: var(--sg-fg, #3f2606);
+  --fg-strong: var(--sg-fg-strong, #2a1802);
+  --dim: var(--sg-dim, #75592f);
+  --faint: var(--sg-faint, #a58a5e);
+  --accent: var(--sg-accent, #8f5c14);
+  --add: var(--sg-good, #4f6b2a);
+  --del: var(--sg-bad, #9a3b32);
 
-.neat-dash, .neat-tip, .neat-palette {
-  --bg: #e9d7b6;
-  --panel: #f5e8cf;
-  --raise: #f8eed8;
-  --well: #faf2de;
-  --sunken: #e6d3b1;
-  --hover: #e0c9a2;
-  --sel: #d8bd90;
-  --edge: #cdb188;
-  --edge-soft: #dcc6a4;
-  --edge-hot: #7a4c0c;
-  --fg: #3f2606;
-  --fg-strong: #2a1802;
-  --mid: #6b4a1e;
-  --dim: #75592f;
-  --faint: #a58a5e;
-  --accent: #8f5c14;
-  --add: #4f6b2a;
-  --del: #9a3b32;
-  --shadow: rgba(58, 36, 10, 0.22);
-  --st-running: #1263cc;
-  --st-finished: #17893c;
-  --st-crashed: #cc2a1f;
+  --raise: color-mix(in srgb, var(--panel) 50%, var(--well));
+  --sunken: color-mix(in srgb, var(--panel) 88%, var(--fg));
+  --hover: color-mix(in srgb, var(--panel) 82%, var(--fg));
+  --sel: color-mix(in srgb, var(--panel) 72%, var(--accent));
+  --edge-soft: color-mix(in srgb, var(--edge) 60%, var(--panel));
+  --edge-hot: color-mix(in srgb, var(--accent) 70%, var(--fg));
+  --mid: color-mix(in srgb, var(--fg) 70%, var(--dim));
+  --shadow: color-mix(in srgb, var(--fg) 22%, transparent);
+  --st-running: var(--sg-s1, #1263cc);
+  --st-finished: var(--sg-good, #17893c);
+  --st-crashed: var(--sg-bad, #cc2a1f);
 
-  /* chart series, fixed order (validated on --panel) */
-  --s1: #1263cc;
-  --s2: #c2541b;
-  --s3: #0f8f6a;
-  --s4: #5b3fb0;
-  --s5: #b8477a;
-  --s6: #b08400;
+  /* chart series, fixed order */
+  --s1: var(--sg-s1, #1263cc);
+  --s2: var(--sg-s2, #c2541b);
+  --s3: var(--sg-s3, #0f8f6a);
+  --s4: var(--sg-s4, #5b3fb0);
+  --s5: var(--sg-s5, #b8477a);
+  --s6: var(--sg-s6, #b08400);
 
-  --mono: ui-monospace, "SF Mono", Menlo, monospace;
-  --serif: Spectral, Georgia, serif;
-  --sans: -apple-system, "SF Pro Text", system-ui, sans-serif;
+  --mono: var(--sg-mono, ui-monospace, "SF Mono", Menlo, monospace);
+  --sans: var(--sg-font, -apple-system, "SF Pro Text", system-ui, sans-serif);
+  --serif: Georgia, serif;
 }
 
 .neat-dash {
@@ -57,41 +54,6 @@
 .neat-dash a { color: var(--accent); text-decoration: none; }
 .neat-dash a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .neat-dash p { margin: 0; }
-
-/* ---- in a page */
-
-.neat-dash:not(.nd-fill) {
-  min-height: 600px;
-  /* laid out by its own width, not the window's */
-  container: neat-dash / inline-size;
-}
-.neat-dash:not(.nd-fill) .nd-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 0 20px;
-  align-items: start;
-}
-.neat-dash:not(.nd-fill) .nd-main { min-width: 0; }
-.neat-dash:not(.nd-fill) .nd-board {
-  position: sticky;
-  top: 8px;
-  max-height: calc(100vh - 16px);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: var(--panel);
-  border: 1px solid var(--edge);
-}
-.neat-dash:not(.nd-fill) .nd-layout.board-shut { grid-template-columns: minmax(0, 1fr) 34px; }
-@container neat-dash (max-width: 1100px) {
-  .neat-dash:not(.nd-fill) .nd-layout,
-  .neat-dash:not(.nd-fill) .nd-layout.board-shut { grid-template-columns: minmax(0, 1fr); }
-  .neat-dash:not(.nd-fill) .nd-board { position: static; max-height: 60vh; margin-top: 20px; }
-  /* below the run, folded to a bar */
-  .neat-dash:not(.nd-fill) .board-shut .bp-strip { writing-mode: horizontal-tb; flex-direction: row; padding: 9px 12px; }
-}
-/* the tabs and the epoch slider stay at the top as the page scrolls */
-.neat-dash:not(.nd-fill) .topbar { top: 0; }
 
 /* ---- filling its root */
 
@@ -114,41 +76,14 @@
   border-left: 1px solid var(--edge);
 }
 .neat-dash.nd-fill .has-board > .nd-board { display: flex; }
+.neat-dash.nd-fill .nd-layout.has-board.board-only { grid-template-columns: minmax(0, 1fr); }
+.neat-dash.nd-fill .board-only > .nd-main { display: none; }
+.neat-dash.nd-fill .board-only > .nd-board { border-left: none; }
 /* the tabs and the epoch slider stay at the top as the run scrolls, over its
    padding */
 .neat-dash.nd-fill .topbar { top: -22px; }
 
 /* ---- the views */
-
-/* status dots are square, like slick's */
-.neat-dash .dot { width: 8px; height: 8px; flex: none; display: inline-block; background: var(--dim); }
-.neat-dash .dot.running { background: var(--st-running); animation: neat-pulse 1.6s ease-in-out infinite; }
-.neat-dash .dot.finished { background: var(--st-finished); }
-.neat-dash .dot.crashed { background: var(--st-crashed); }
-.neat-dash .dot.stopped { background: var(--faint); }
-.neat-dash .dot.stale { background: transparent; border: 1.5px solid var(--dim); }
-
-.neat-dash .runhead { margin-bottom: 18px; }
-.neat-dash .crumbs {
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--dim);
-}
-.neat-dash .crumbs .id { font-family: var(--mono); text-transform: none; letter-spacing: 0; margin-left: 8px; color: var(--faint); }
-.neat-dash .runhead h1 {
-  font: 600 26px/1.2 var(--serif);
-  color: var(--fg-strong);
-  margin: 2px 0 6px;
-}
-.neat-dash .runhead .meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font: 11.5px var(--mono);
-  color: var(--dim);
-}
-.neat-dash .runhead .meta .sep { color: var(--faint); }
 
 .neat-dash .stitle {
   font-size: 11px;
@@ -256,18 +191,12 @@
 .neat-dash .scrub select.on { border-color: var(--accent); color: var(--accent); }
 .neat-dash .scrub .swatch { margin-right: 2px; }
 .neat-dash .scrub .pos { min-width: 70px; text-align: center; font-variant-numeric: tabular-nums; }
-.neat-dash .epoch-bar { gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--edge); }
 /* a plain line with a knob, no filled track */
-.neat-dash :is(.epoch-bar, .player) input[type="range"] { flex: 1; appearance: none; -webkit-appearance: none; background: transparent; border: none; padding: 0; height: 16px; margin: 0 4px; cursor: pointer; }
-.neat-dash :is(.epoch-bar, .player) input[type="range"]::-webkit-slider-runnable-track { height: 2px; background: var(--edge); }
-.neat-dash :is(.epoch-bar, .player) input[type="range"]::-moz-range-track { height: 2px; background: var(--edge); }
-.neat-dash :is(.epoch-bar, .player) input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -5px; border-radius: 50%; background: var(--panel); border: 1.5px solid var(--mid); }
-.neat-dash :is(.epoch-bar, .player) input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--panel); border: 1.5px solid var(--mid); }
-.neat-dash .epoch-bar.pinned input[type="range"]::-webkit-slider-thumb { border-color: #d8392b; }
-.neat-dash .epoch-bar.pinned input[type="range"]::-moz-range-thumb { border-color: #d8392b; }
-.neat-dash .epoch-bar .epoch-box { width: 56px; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
-.neat-dash .epoch-bar .epoch-box::-webkit-inner-spin-button { -webkit-appearance: none; }
-.neat-dash .epoch-bar.pinned .epoch-box { border-color: #d8392b; color: #d8392b; }
+.neat-dash .player input[type="range"] { flex: 1; appearance: none; -webkit-appearance: none; background: transparent; border: none; padding: 0; height: 16px; margin: 0 4px; cursor: pointer; }
+.neat-dash .player input[type="range"]::-webkit-slider-runnable-track { height: 2px; background: var(--edge); }
+.neat-dash .player input[type="range"]::-moz-range-track { height: 2px; background: var(--edge); }
+.neat-dash .player input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -5px; border-radius: 50%; background: var(--panel); border: 1.5px solid var(--mid); }
+.neat-dash .player input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--panel); border: 1.5px solid var(--mid); }
 .neat-dash .chart .epoch-mark { stroke: #d8392b; stroke-width: 1.5; opacity: 0.5; }
 
 /* charts */
@@ -583,20 +512,6 @@
 .neat-dash .chip .swatch { margin-right: 0; }
 .neat-dash .chip.gone .glink { color: var(--faint); }
 
-/* config */
-
-.neat-dash .config-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 10px;
-  align-items: start;
-}
-.neat-dash .config-grid table { border-collapse: collapse; width: 100%; font: 11px var(--mono); }
-.neat-dash .config-grid td { padding: 3px 11px; border-top: 1px solid var(--edge-soft); vertical-align: top; }
-.neat-dash .config-grid td:first-child { color: var(--dim); white-space: nowrap; }
-.neat-dash .config-grid td:last-child { color: var(--fg); word-break: break-word; }
-.neat-dash .config-grid .card-hdr { padding-bottom: 5px; }
-
 /* tooltip */
 
 .neat-tip {
@@ -616,16 +531,7 @@
 .neat-tip .row i { width: 10px; height: 2px; display: inline-block; flex: none; }
 .neat-tip .row b { color: var(--fg-strong); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* ---- a static export's: the config folded away, its members with pages of
-   their own marked, a classifier's decision surface, a test's player labelled */
+/* ---- a classifier's decision surface, a test's player labelled */
 
-.neat-dash details.config > summary { cursor: pointer; list-style: revert; }
-.neat-dash .board tr.featured td.rank { color: var(--accent); }
-.neat-dash .board tr.featured td.who::after { content: " ◆"; font-size: 8px; color: var(--accent); vertical-align: 2px; }
 .neat-dash canvas.surface { width: 100%; align-self: center; display: block; border: 1px solid var(--edge-soft); cursor: crosshair; }
 .neat-dash .ep-player .seat:first-child { margin: 0 7px 0 0; }
-
-@keyframes neat-pulse { 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) {
-  .neat-dash .dot.running { animation: none; }
-}

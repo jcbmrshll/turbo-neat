@@ -9,7 +9,7 @@ and to 0.04-0.06 by generation 300.
     uv run examples/spiral.py --generations 300
     uv run examples/spiral.py --monitor
 
-Start the monitor first with `uv run turbo-neat-monitor`.
+Start a seaglass server first with `uv run seaglass serve --dir runs`.
 """
 
 import argparse
@@ -21,7 +21,7 @@ import jax
 import jax.numpy as jnp
 
 import neat.activations as act
-from monitor import DEFAULT_URL, Episode, Monitor
+from neat.monitor import DEFAULT_URL, Episode, Monitor
 from neat.backprop_neat import BackpropNEAT
 from neat.config import GenomeConfig, MutationConfig, NEATConfig, SelectionConfig
 from neat.fitness import Recording
@@ -194,7 +194,7 @@ def main():
         const=DEFAULT_URL,
         default=None,
         metavar="URL",
-        help=f"log to a turbo-neat monitor (default {DEFAULT_URL})",
+        help=f"log to a seaglass server (default {DEFAULT_URL})",
     )
     args = parser.parse_args()
 
