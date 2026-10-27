@@ -72,7 +72,8 @@ export async function render({ el, host }) {
   const updates = [];
   const title = h("div", { class: "stitle-row" });
   const grid = h("div", { class: "chart-grid" });
-  el.replaceChildren(h("div", { class: "tab-panel" }, title, grid));
+  el.classList.add("nd-charts");
+  el.replaceChildren(title, grid);
 
   const pickEpoch = (step) => host.navigate({ step });
 

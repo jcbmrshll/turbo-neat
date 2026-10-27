@@ -85,6 +85,10 @@
 
 /* ---- the views */
 
+/* the charts, in a panel of the page */
+.neat-dash.nd-charts { padding: 0 10px 10px; }
+.neat-dash.nd-charts > .stitle-row { margin-top: 8px; }
+
 .neat-dash .stitle {
   font-size: 11px;
   color: var(--dim);
