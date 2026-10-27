@@ -242,6 +242,12 @@ uv run examples/spiral.py --generations 300 --seed 0 --monitor
 ## Contributing
 Thoughtful contributions are always welcome, feel free to create a PR. Obvious slop will be ignored.
 
+The tests:
+```sh
+uv run pytest                          # logging to seaglass
+node --test tests/views/*.test.mjs     # the views' logic
+```
+
 ## Further Reading
 - *Neural Network Evolution Playground with Backprop NEAT*, David Ha: https://blog.otoro.net/2016/05/07/backprop-neat/
 - *Evolving Neural Networks through
