@@ -1525,8 +1525,8 @@ wheels = [
 
 [[package]]
 name = "seaglass"
-version = "0.1.1"
-source = { git = "https://github.com/jcbmrshll/seaglass?rev=v0.1.1#601469aca23fc47600ed60c1f3e820bf36453375" }
+version = "0.1.2"
+source = { git = "https://github.com/jcbmrshll/seaglass?rev=v0.1.2#3195350c044be45d4e068bf6705f6abc47dfb7e2" }
 dependencies = [
     { name = "numpy" },
 ]
@@ -1711,7 +1711,7 @@ requires-dist = [
     { name = "jax", specifier = ">=0.10.2" },
     { name = "jax", extras = ["cuda13"], marker = "extra == 'cuda'" },
     { name = "jax-cuda13-plugin", extras = ["with-cuda"], marker = "extra == 'cuda'", specifier = ">=0.10.2" },
-    { name = "seaglass", git = "https://github.com/jcbmrshll/seaglass?rev=v0.1.1" },
+    { name = "seaglass", git = "https://github.com/jcbmrshll/seaglass?rev=v0.1.2" },
 ]
 provides-extras = ["cuda"]
 

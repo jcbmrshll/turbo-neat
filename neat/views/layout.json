@@ -17,7 +17,8 @@
             "type": "media",
             "keys": [
               "episode"
-            ]
+            ],
+            "columns": 1
           }
         ],
         [
