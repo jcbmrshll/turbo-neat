@@ -72,8 +72,8 @@ export function speciesMapView(data, width, onPick) {
     );
     dot.addEventListener("pointerleave", hideTip);
     dot.addEventListener("click", () => {
-      state.boardSpecies = s.id;
-      pollBoard();
+      hideTip();
+      onPick(s.id);
     });
     svg.append(dot);
   }
