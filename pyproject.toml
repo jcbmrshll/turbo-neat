@@ -12,3 +12,20 @@ dependencies = [
     "tqdm>=4.70.1",
     "wandb>=0.30.0",
 ]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["neat_jax"]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+
+[dependency-groups]
+dev = [
+    # evojax's slimevolley task imports cv2 without declaring it (examples/slimevolley.py)
+    "opencv-python-headless>=5.0.0.93",
+]
